@@ -6,6 +6,9 @@
 const idUnit = x => x.replace(/ reps$/, ' rep').replace(/ min$/, ' mnt');
 window.GYM_ID = {
   text: {
+    // start a session (Claude's best session + previous sessions)
+    'Start a session': 'Mulai sesi', 'Suggested by Claude': 'Saran dari Claude', 'Start this session': 'Mulai sesi ini', 'Use': 'Pakai', 'added': 'baru',
+    'Starter list': 'Daftar awal', 'Nothing to suggest yet.': 'Belum ada saran.',
     // nav + headers
     'Home': 'Beranda', 'Exercises': 'Gerakan', 'Daily': 'Harian', 'Weight': 'Berat', 'Progress': 'Progres', 'Settings': 'Pengaturan',
     'Good morning': 'Selamat pagi', 'Good afternoon': 'Selamat siang', 'Good evening': 'Selamat malam', 'Athlete': 'Atlet',
@@ -150,6 +153,13 @@ window.GYM_ID = {
     'kg': 'kg'
   },
   rules: [
+    [/^Best (.+)$/, 'Sesi terbaik $1'],
+    [/^Previous (.+)$/, '$1 sebelumnya'],
+    [/^Start an empty (.+)$/, 'Mulai $1 kosong'],
+    [/^Built from your last (\d+) (.+) sessions?, with your next weights$/, 'Dari $1 sesi $2 terakhirmu, dengan beban berikutnya'],
+    [/^Claude's best session ready$/, 'Sesi terbaik dari Claude siap'],
+    [/^(\d+) past to reuse$/, '$1 sesi lama bisa dipakai lagi'],
+    [/^No (.+) sessions yet\.$/, 'Belum ada sesi $1.'],
     [/^(\d+) workouts$/, '$1 latihan'],
     [/^Set (\d+) of (\d+)$/, 'Set $1 dari $2'],
     [/^(\d+) of (\d+) sets$/, '$1 dari $2 set'],

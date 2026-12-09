@@ -591,3 +591,18 @@ tr:has(.chk.fx) td{animation:flash .8s ease-out}
 .sets tr{transition:transform .25s cubic-bezier(.22,1,.36,1)}
 .sets tr.del td{background:rgb(255 90 78/.28)!important}
 @media (prefers-reduced-motion:reduce){.sets tr.prhit td,.sets tr.prhit .pr-star,.goal-hit{animation:none}}
+
+/* start a session: Claude's best session + previous sessions of the day */
+.best-card{padding:16px;display:flex;flex-direction:column;gap:10px;box-shadow:inset 0 0 0 1.5px var(--lime)}
+.best-card h2{font-size:22px}
+.best-list{margin:4px 0 0;padding-left:22px;display:flex;flex-direction:column;gap:9px}
+.best-list li::marker{color:var(--faint);font-weight:600}
+.best-list .bl-n{display:block;font-weight:600}
+.best-list .bl-l{display:block;font-size:13px;color:var(--muted)}
+.best-list .bl-w{display:block;font-size:12px;color:var(--faint)}
+.best-list .up{color:var(--lime);font-weight:700}
+.new-tag{font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--lime-ink);background:var(--lime);border-radius:6px;padding:2px 6px;vertical-align:2px}
+.coach{margin:2px 0 0;padding:12px 14px 12px 30px;background:var(--surface-2);border-radius:14px;display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--muted)}
+.prev-row{align-items:flex-start}
+.prev-row .pv-ex{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:13px;color:var(--muted);margin-top:2px}
+.prev-row .pv-go{flex:none;align-self:center;font-weight:700;color:var(--lime);font-size:14px}

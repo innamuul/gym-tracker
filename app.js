@@ -496,11 +496,11 @@
       return `<span class="wk-d${trained ? ' done' : ''}${dk === k ? ' now' : ''}${planned ? '' : ' off'}"><small>${parseD(dk).toLocaleDateString(LOC(), { weekday: 'narrow' })}</small><i>${trained ? I(IC.check) : ''}</i></span>`;
     }).join('');
     const head = done.length ? `<span class="pc-k">${I(IC.check)} Done today</span><h2>${esc(p ? p.n : done[0].name)}</h2><span class="small muted">${done.length > 1 ? `${done.length} workouts · ` : ''}${(n => `${n} set${n === 1 ? '' : 's'}`)(done.reduce((a, w) => a + doneSets(w).length, 0))} · ${fmtKg(done.reduce((a, w) => a + volume(w), 0))} kg</span>`
-      : p ? `<span class="pc-k">${esc(fmtDay(k, { weekday: 'long' }))}</span><h2>${esc(p.n)}</h2><span class="small muted">${last ? `${last.ex.length} exercises from last ${fmtDay(dkey(last.start), { weekday: 'long' })}` : 'First time: add exercises as you go'}</span>`
+      : p ? `<span class="pc-k">${esc(fmtDay(k, { weekday: 'long' }))}</span><h2>${esc(p.n)}</h2><span class="small muted">${last ? `Claude's best session ready · ${daySessions(dow).length} past to reuse` : 'First time: add exercises as you go'}</span>`
       : `<span class="pc-k">Rest day</span><h2>Recover today</h2><span class="small muted">${np ? `Next: ${esc(fmtDay(nk, { weekday: 'long' }))} · ${esc(np.n)}` : ''}</span>`;
     return `<div class="card plan-card"><div class="pc-top"><div class="body">${head}</div>${ring(wc / goalW() * 100, `<span class="small">${wc}/${goalW()}</span>`, 56, 6)}</div>
       <div class="wk-strip">${strip}</div>
-      <div class="pc-acts">${!done.length && p ? `<button class="btn primary" data-act="start-plan">${I(IC.run)} Start ${esc(p.n)}</button>` : `<button class="btn" data-act="start-empty">${I(IC.plus)} ${done.length ? 'Another workout' : 'Train anyway'}</button>`}<button class="btn icon-only" data-layer="plan" aria-label="Edit weekly plan">${I(IC.calendar)}</button></div></div>`;
+      <div class="pc-acts">${!done.length && p ? `<button class="btn primary" data-act="start-plan">${I(IC.run)} Start ${esc(p.n)}</button>` : `<button class="btn" data-act="${done.length ? 'start-empty' : 'start-plan'}">${I(IC.plus)} ${done.length ? 'Another workout' : 'Train anyway'}</button>`}<button class="btn icon-only" data-layer="plan" aria-label="Edit weekly plan">${I(IC.calendar)}</button></div></div>`;
   }
   function routineRow(r) {
     const ws = weekStart(today()), times = finished().filter(w => w.routineId === r.id && dkey(w.start) >= ws).length;
@@ -573,6 +573,18 @@
         <p class="credit">Animations © <a href="https://gymvisual.com/" target="_blank" rel="noopener">Gym visual</a></p>`;
       translate(r);
     });
+  }
+  /* "Show more" adds the next 40 cards under the ones already on screen, so you stay where you were */
+  function showMore(btn) {
+    const r = btn.closest('.results'), grid = r && r.querySelector('.grid');
+    const pick = r && r.dataset.ctx === 'pick' ? topLayer() : null, list = results(), from = L.limit;
+    L.limit += 40;
+    if (!grid) return pick ? rerenderTop() : renderResults($('#view'));
+    const tmp = document.createElement('div'); tmp.innerHTML = list.slice(from, L.limit).map(e => exCard(e, pick)).join('');
+    translate(tmp);
+    const first = tmp.firstElementChild; grid.append(...tmp.children);
+    if (list.length > L.limit) { btn.textContent = `Show more (${list.length - L.limit} left)`; translate(btn.parentElement); } else btn.remove();
+    if (first) first.focus({ preventScroll: true });
   }
   function exCard(e, pick) {
     const sel = pick && pick.sel.includes(e.id), last = exSessions(e.id).pop();
@@ -739,8 +751,9 @@
       if (!el || el.dataset.lid !== l.lid) { if (el) el.remove(); el = document.createElement('div'); el.className = 'layer' + (SHEETS.includes(l.type) ? ' sheet' : ''); el.style.zIndex = 30 + i; el.dataset.lid = l.lid = l.lid || uid(); host.appendChild(el); l.dirty = true; fresh = true; }
       if (l.dirty || i === layers.length - 1) {
         const sc = el.scrollTop, old = fresh ? null : snapV(el);
-        el.innerHTML = `<div class="wrap layer-inner">${LAYER[l.type](l)}</div>`; el.scrollTop = sc; l.dirty = false;
+        el.innerHTML = `<div class="wrap layer-inner">${LAYER[l.type](l)}</div>`; l.dirty = false;
         if (LAYER_BIND[l.type]) LAYER_BIND[l.type](el, l);
+        el.scrollTop = sc; /* after LAYER_BIND: the picker's results are drawn there, and restoring earlier clamped to the top */
         if (fresh) stagger(el.firstElementChild);
         translate(el); morph(el, old, fresh); fx(el);
       }
@@ -813,15 +826,18 @@
   LAYER_BIND.picker = el => bindSearch(el);
 
   /* ---------- workout */
-  function newSetsFor(id, count, reps) {
+  function newSetsFor(id, count, reps, to) {
     const prev = prevSets(id), n = count || Math.max(prev.length, S.settings.sets);
-    return [...Array(n)].map((_, i) => { const p = prev[i] || prev[prev.length - 1]; return { w: p && usesKg(id) ? p.w : '', r: reps || (p ? p.r : defR(id)), done: false }; });
+    const top = Math.max(0, ...prev.map(s => +s.w || 0));
+    /* to = Claude's next target: sets that were at last time's top weight move up to it, warm-ups stay */
+    const wOf = p => p && usesKg(id) ? (to != null && top && (+p.w || 0) === top ? to : p.w) : '';
+    return [...Array(n)].map((_, i) => { const p = prev[i] || prev[prev.length - 1]; return { w: wOf(p), r: reps || (p ? p.r : defR(id)), done: false }; });
   }
   function startWorkout(opts = {}) {
     if (S.active) { openWorkout(); return; }
     const h = new Date().getHours();
     S.active = { id: uid(), start: Date.now(), name: opts.name || tr(h < 11 ? 'Morning workout' : h < 16 ? 'Afternoon workout' : 'Evening workout'), routineId: opts.routineId || null, plan: opts.plan ?? null,
-      ex: (opts.ex || []).map(x => ({ id: x.id, sets: newSetsFor(x.id, x.sets, x.reps) })) };
+      ex: (opts.ex || []).map(x => ({ id: x.id, sets: newSetsFor(x.id, x.sets, x.reps, x.to) })) };
     save(); openWorkout();
   }
   function openWorkout() { while (layers.length) layers.pop(); pushLayer({ type: 'workout' }); }
@@ -1051,6 +1067,121 @@
   };
   LAYER_BIND.plan = (el, l) => el.querySelectorAll('[data-pn]').forEach(inp => inp.addEventListener('input', () => { l.draft[+inp.dataset.pn].n = inp.value; }));
 
+
+  /* ---------- start a session: Claude's best session for the day + your previous sessions of that day.
+     A "day" is a weekly-plan weekday (S.settings.plan). Its sessions are workouts started from that day (w.plan),
+     plus older unplanned workouts whose muscles mostly match the day's muscles. */
+  const INC = (id, w) => ['dumbbell', 'kettlebell'].includes((byId[id] || {}).eq) ? (w >= 20 ? 2.5 : 2) : 5;
+  function daySessions(dow) {
+    const p = plan()[dow]; if (!p) return [];
+    return finished().filter(w => {
+      if (w.plan === dow) return true;
+      if (w.plan != null || !p.m || !p.m.length) return false;
+      const ids = w.ex.filter(e => e.sets.some(s => s.done) && byId[e.id]).map(e => e.id); if (ids.length < 3) return false;
+      return ids.filter(id => byId[id].p.some(m => p.m.includes(m))).length / ids.length >= 0.7;
+    });
+  }
+  /* next target for one exercise from its last session: +1 step when every top-weight set hit the reps */
+  function nextTarget(id, reps) {
+    const ses = exSessions(id); if (!ses.length || kind(id) !== 'kg') return null;
+    const last = ses[ses.length - 1].sets, top = Math.max(...last.map(s => +s.w || 0)); if (!top) return null;
+    const tops = last.filter(s => (+s.w || 0) === top), want = reps || S.settings.reps, minR = Math.min(...tops.map(s => +s.r || 0));
+    const prevTop = ses.length > 1 ? Math.max(...ses[ses.length - 2].sets.map(s => +s.w || 0)) : 0;
+    const recentBest = Math.max(top, ...ses.slice(-4).map(x => Math.max(...x.sets.map(s => +s.w || 0)))), inc = INC(id, top);
+    const all = tops.length === 2 ? 'both sets' : `all ${tops.length} sets`;
+    if (tops.length >= 2 && minR >= want) {
+      /* after a lighter week, climb back halfway to your recent best instead of crawling up one step */
+      if (recentBest >= top + 2 * inc) { const to = Math.max(top + inc, Math.floor((top + recentBest) / 2 / inc) * inc); return { top, to, up: true, why: `${all} at ${fmtW(top)} kg were easy; you did ${fmtW(recentBest)} kg before` }; }
+      return { top, to: top + inc, up: true, why: `+${fmtW(inc)} kg: ${all} at ${fmtW(top)} kg hit ${want}` };
+    }
+    if (minR < want - 2) return { top, to: top, why: `stay at ${fmtW(top)} kg: last time a set only got ${minR}` };
+    return { top, to: top, why: prevTop && prevTop > top ? `was ${fmtW(prevTop)} kg before` : '' };
+  }
+  /* a sensible first move for a muscle you've never trained here (gym machines first) */
+  const FIRST_FOR = { calves: 'sled calf press on leg press', glutes: 'cable pull through (with rope)', hamstrings: 'lever seated leg curl', quadriceps: 'lever leg extension',
+    adductors: 'lever seated hip adduction', abductors: 'lever seated hip abduction', chest: 'lever chest press', triceps: 'cable pushdown', biceps: 'barbell curl',
+    lats: 'cable pulldown (pro lat bar)', 'middle back': 'cable low seated row', shoulders: 'dumbbell lateral raise', traps: 'dumbbell shrug', 'lower back': 'hyperextension',
+    abdominals: 'cable standing crunch (with rope attachment)' };
+  const median = a => { const s = a.slice().sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : 0; };
+  function bestSession(dow) {
+    const p = plan()[dow], all = daySessions(dow), ses = all.slice(-6), notes = [];
+    if (!p) return { items: [], notes };
+    const doneEx = w => w.ex.filter(e => e.sets.some(s => s.done) && byId[e.id]);
+    if (!ses.length) {
+      const u = used();
+      const items = (p.m || []).map(m => Object.keys(u).filter(id => byId[id] && byId[id].p.includes(m)).sort((a, b) => u[b] - u[a])[0]).filter(Boolean)
+        .filter((id, i, a) => a.indexOf(id) === i).map(id => ({ id, sets: S.settings.sets }));
+      return { items, notes: [`No ${p.n} logged yet, so these are your most-used moves for ${(p.m || []).map(ml).join(', ')}. It learns from your next sessions.`], basis: 0 };
+    }
+    const st = {};
+    ses.forEach((w, wi) => {
+      const ex = doneEx(w), recent = ses.length - 1 - wi;
+      ex.forEach((e, i) => {
+        const x = st[e.id] = st[e.id] || { id: e.id, n: 0, pos: 0, rec: 0, sets: 0 };
+        x.n++; x.pos += ex.length > 1 ? i / (ex.length - 1) : 0; (x.sc_ = x.sc_ || []).push(e.sets.filter(s => s.done).length); x.sets = Math.max(...x.sc_.slice(-3));
+        if (recent === 0) x.rec += 0.4; else if (recent === 1) x.rec += 0.2;
+      });
+    });
+    const target = Math.min(9, Math.max(4, median(ses.slice(-3).map(w => doneEx(w).length))));
+    const ranked = Object.values(st).map(x => Object.assign(x, { pos: x.pos / x.n, sc: x.n / ses.length + x.rec })).sort((a, b) => b.sc - a.sc);
+    const picked = ranked.slice(0, target);
+    let added = 0;
+    for (const m of p.m || []) {
+      if (added >= 2 || picked.some(x => byId[x.id].p.includes(m))) continue;
+      const u = used();
+      const own = Object.keys(u).filter(id => byId[id] && byId[id].p.includes(m) && !picked.some(x => x.id === id)).sort((a, b) => u[b] - u[a])[0];
+      const first = !own && byName[FIRST_FOR[m]] ? byName[FIRST_FOR[m]].id : null;
+      const c = ranked.slice(target).find(x => byId[x.id].p.includes(m)) || (own || first) && { id: own || first, pos: 0.9, n: 0 };
+      if (!c) continue;
+      picked.push(Object.assign({}, c, { added: true, pos: c.pos ?? 0.9 })); added++;
+      notes.push(first ? `Added ${nameOf(c.id)}: ${ml(m).toLowerCase()} are in your plan for this day but you haven't trained them yet. Ask your trainer for the right weight.` : `Added ${nameOf(c.id)}: your recent ${p.n} sessions skipped ${ml(m).toLowerCase()}.`);
+    }
+    picked.sort((a, b) => a.pos - b.pos);
+    const reps = S.settings.reps;
+    const items = picked.map(x => { const t = nextTarget(x.id, reps); return { id: x.id, sets: x.sets || S.settings.sets, added: x.added, t }; });
+    const ups = items.filter(i => i.t && i.t.up);
+    if (ups.length) notes.unshift(`Go heavier on ${ups.length === 1 ? nameOf(ups[0].id) : ups.length + ' moves'}: every working set hit ${reps} reps last time.`);
+    const drops = items.filter(i => {
+      const s = exSessions(i.id).slice(-4); if (s.length < 2 || kind(i.id) !== 'kg') return false;
+      const best = Math.max(...s.slice(0, -1).map(x => x.best)), now = s[s.length - 1].best;
+      return best >= 10 && now <= best * 0.75 && (i.drop = `${fmtW(best)}→${fmtW(now)}`);
+    });
+    if (drops.length) notes.push(`Last time was much lighter on ${drops.map(i => `${nameOf(i.id)} (${i.drop} kg)`).join(', ')}. Today climbs halfway back. If your trainer planned a light week, just lower it.`);
+    const left = ranked.slice(target).filter(x => !picked.includes(x) && x.n === 1).length;
+    if (left && ses.length >= 3) notes.push(`Left out ${left} move${left > 1 ? 's' : ''} you only did once, to keep it at ${target} like your recent sessions.`);
+    const vols = ses.slice(-4).map(volume);
+    if (vols.length >= 3) { const prev = vols.slice(0, -1).reduce((a, v) => a + v, 0) / (vols.length - 1), ch = prev ? (vols[vols.length - 1] - prev) / prev : 0; if (Math.abs(ch) >= 0.1) notes.push(`Last ${p.n}: ${fmtKg(vols[vols.length - 1])} kg, ${Math.round(Math.abs(ch) * 100)}% ${ch > 0 ? 'more' : 'less'} than the ${vols.length - 1} before.`); }
+    return { items, notes: notes.slice(0, 4), basis: ses.length };
+  }
+  /* which plan day to offer first: today's, or the next planned day */
+  const startDow = () => { const P = plan(), d = new Date().getDay(); let n = 0; while (n < 7 && !P[(d + n) % 7]) n++; return n < 7 ? (d + n) % 7 : d; };
+  LAYER.start = l => {
+    const P = plan(), order = [1, 2, 3, 4, 5, 6, 0].filter(i => P[i]);
+    if (l.dow == null || !P[l.dow]) l.dow = startDow();
+    const dow = l.dow, p = P[dow] || { n: 'Workout', m: [] }, best = l.best = bestSession(dow);
+    const prev = daySessions(dow).slice().reverse().slice(0, 10);
+    const isToday = dow === new Date().getDay();
+    const tline = i => { const t = i.t; if (!t) return `${i.sets} sets`; return `${i.sets} × ${fmtW(t.to)} kg` + (t.up ? ` <b class="up">▲ ${fmtW(t.to - t.top)}</b>` : ''); };
+    return `${lbar('Start a session')}
+      <div class="chips">${order.map(i => `<button class="chip" data-sday="${i}" aria-pressed="${i === dow}">${esc(P[i].n)}</button>`).join('')}</div>
+      <p class="muted small" style="margin:-4px 2px 0">${isToday ? 'Today' : esc(fmtDay(today(), { weekday: 'long' })) + ', training'} · ${esc((p.m || []).map(ml).join(', '))}</p>
+      <div class="card best-card">
+        <span class="pc-k">${I(IC.star)} Suggested by Claude</span>
+        <h2>Best ${esc(p.n)}</h2>
+        <span class="small muted">${best.basis ? `Built from your last ${best.basis} ${esc(p.n)} session${best.basis > 1 ? 's' : ''}, with your next weights` : 'Starter list'}</span>
+        ${best.items.length ? `<ol class="best-list">${best.items.map(i => `<li><span class="bl-n">${esc(nameOf(i.id))}${i.added ? ' <span class="new-tag">added</span>' : ''}</span><span class="bl-l num">${tline(i)}</span>${i.t && i.t.why ? `<span class="bl-w">${esc(i.t.why)}</span>` : ''}</li>`).join('')}</ol>` : '<p class="muted">Nothing to suggest yet.</p>'}
+        ${best.notes.length ? `<ul class="coach">${best.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
+        ${best.items.length ? `<button class="btn primary block" data-act="start-best">${I(IC.run)} Start this session</button>` : ''}
+      </div>
+      <section class="sec"><div class="sec-head"><h2>Previous ${esc(p.n)}</h2><span class="muted small">${prev.length} session${prev.length === 1 ? '' : 's'}</span></div>
+        ${prev.length ? `<div class="list">${prev.map(w => { const ex = w.ex.filter(e => e.sets.some(s => s.done)); return `<button class="row prev-row" data-sprev="${w.id}"><span class="body">
+          <span class="t">${esc(fmtDay(dkey(w.start), { weekday: 'short', day: 'numeric', month: 'short' }))} <span class="muted small">· ${ex.length} exercises · ${fmtKg(volume(w))} kg · ${fmtMin(w.end - w.start)}</span></span>
+          <span class="pv-ex">${ex.map(e => esc(nameOf(e.id))).join(' · ')}</span></span><span class="pv-go">Use</span></button>`; }).join('')}</div>`
+          : `<div class="empty"><p class="muted">No ${esc(p.n)} sessions yet.</p></div>`}
+      </section>
+      <button class="btn block" data-act="start-blank">${I(IC.plus)} Start an empty ${esc(p.n)}</button>`;
+  };
+
   /* ---------- settings */
   LAYER.settings = () => {
     const st = S.settings;
@@ -1191,6 +1322,11 @@
     if (d.rmex && wk()) { const W0 = wk(); if (await ask('Remove exercise?', nameOf(W0.ex[+d.rmex].id) + ' and its sets will be removed from this workout.', 'Remove', true)) { if (W0.go) { W0.go = null; keepAwake(false); } W0.ex.splice(+d.rmex, 1); if (W0 === S.active) save(); rerenderTop(); } return; }
     if (d.rest && S.active) { if (d.rest === 'skip') S.active.restEnd = 0; else { S.active.restEnd += +d.rest * 1000; S.active.restTotal = Math.max(S.active.restTotal, (S.active.restEnd - Date.now()) / 1000); } save(); return layers.length ? rerenderTop() : renderTab(); }
     if (d.rmove && top) { const [i, dir] = d.rmove.split(':').map(Number), a = top.draft.ex; [a[i], a[i + dir]] = [a[i + dir], a[i]]; return rerenderTop(); }
+    if (d.sday && top && top.type === 'start') { top.dow = +d.sday; return rerenderTop(); }
+    if (d.sprev && top && top.type === 'start') {
+      const w = S.workouts.find(x => x.id === d.sprev), p = plan()[top.dow]; if (!w) return;
+      return startWorkout({ name: p.n, plan: top.dow, ex: w.ex.filter(e => e.sets.some(s => s.done)).map(e => ({ id: e.id, sets: e.sets.filter(s => s.done).length })) });
+    }
     if (d.rdel && top) { top.draft.ex.splice(+d.rdel, 1); return rerenderTop(); }
 
     switch (d.act) {
@@ -1206,7 +1342,7 @@
         if (!navTabs().includes(tab)) tab = wellOn() ? 'daily' : 'weight';
         rerenderTop(); renderTab(); return toast(wellOn() ? 'Water, sleep & food turned on' : 'Water, sleep & food hidden');
       }
-      case 'more': L.limit += 40; return top && top.type === 'picker' ? rerenderTop() : renderResults($('#view'));
+      case 'more': return showMore(el);
       case 'clear-filters': L.q = ''; L.eq = ''; L.m = ''; return top && top.type === 'picker' ? rerenderTop() : renderTab();
       case 'notes-open': top.notes = true; rerenderTop(); { const n = $('#nick'); if (n) { n.scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' }); n.focus({ preventScroll: true }); } } return;
       case 'home-tick': { const nx = S.active && nextSet(S.active); if (!nx) return; tickSet(nx.ei, nx.si); fxSel = '.live-card .lc-next'; return renderTab(); }
@@ -1216,11 +1352,9 @@
       case 'past-workout': { const st = new Date(Date.now() - 3600000); st.setMinutes(Math.floor(st.getMinutes() / 5) * 5, 0, 0); /* an hour ago: usually you log it right after */ return editWorkout({ id: uid(), start: st.getTime(), end: st.getTime() + 3600000, name: tr('Workout'), routineId: null, ex: [], prs: [] }, true); }
       case 'edit-save': { const l = top; if (!saveEdit(l)) return; popLayer(); return toast(l.isNew ? 'Workout added' : 'Workout updated'); }
       case 'add-ex': L.q = ''; return pushLayer({ type: 'picker', sel: [], target: 'workout' });
-      case 'start-plan': {
-        const dow = new Date().getDay(), p = plan()[dow]; if (!p) return startWorkout();
-        const last = finished().filter(w => w.plan === dow).pop();
-        return startWorkout({ name: p.n, plan: dow, ex: last ? last.ex.map(e => ({ id: e.id, sets: e.sets.length })) : [] });
-      }
+      case 'start-plan': return S.active ? openWorkout() : planDays() ? pushLayer({ type: 'start' }) : startWorkout();
+      case 'start-best': { const l = top, p = plan()[l.dow]; return startWorkout({ name: p.n, plan: l.dow, ex: l.best.items.map(i => ({ id: i.id, sets: i.sets, to: i.t ? i.t.to : null })) }); }
+      case 'start-blank': { const p = plan()[top.dow]; return startWorkout({ name: p.n, plan: top.dow, ex: [] }); }
       case 'plan-save': {
         const P = {}; top.draft.forEach((x, i) => { if (x.m.length || x.n.trim()) P[i] = { n: x.n.trim() || x.m.map(ml).join(' + '), m: x.m }; });
         S.settings.plan = P; save(); popLayer(); return toast('Weekly plan saved');
